@@ -25,15 +25,23 @@ export const MetaSchema = z
       })
       .partial()
       .optional(),
-    jsonld: z
-      .object({
-        type: z.enum(['Article', 'BlogPosting']).optional(),
-        headline: z.string().optional(),
-        image: z.string().url().optional(),
-        datePublished: z.string().optional(),
-        dateModified: z.string().optional(),
-        inLanguage: z.string().optional(),
-      })
+  jsonld: z
+    .object({
+      type: z.enum(['Article', 'BlogPosting']).optional(),
+      headline: z.string().optional(),
+      image: z.string().url().optional(),
+      datePublished: z
+        .string()
+        .optional()
+        .nullable()
+        .transform((v) => (v ?? undefined)),
+      dateModified: z
+        .string()
+        .optional()
+        .nullable()
+        .transform((v) => (v ?? undefined)),
+      inLanguage: z.string().optional(),
+    })
       .partial()
       .optional(),
     robots: z.string().optional(),

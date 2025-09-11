@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import cheerio from 'cheerio';
+import { load, type CheerioAPI } from 'cheerio';
 import { clamp } from './util.js';
 
 export type InjectOptions = {
@@ -15,24 +15,24 @@ export type InjectOptions = {
 
 export function readHtml(full: string) {
   const html = fs.readFileSync(full, 'utf8');
-  const $ = cheerio.load(html, { decodeEntities: false });
+  const $ = load(html);
   if (!$('head').length) $('html').prepend('<head></head>');
   return { $, html };
 }
 
-export function extractSignals($: cheerio.CheerioAPI) {
+export function extractSignals($: CheerioAPI) {
   const getTitle = () =>
     $('head>title').first().text().trim() ||
     $('h1').first().text().trim() ||
     $('h2').first().text().trim();
   const pickFirstImg = () =>
     $('article img, main img, img')
-      .filter((_, el) => !!$(el).attr('src'))
+      .filter((_: number, el: any) => !!$(el).attr('src'))
       .first()
       .attr('src') || '';
   const bodyText = $('main, article, body').text().replace(/\s+/g, ' ').trim();
   const para = $('main p, article p, p')
-    .filter((_, el) => $(el).text().trim().length > 40)
+    .filter((_: number, el: any) => $(el).text().trim().length > 40)
     .first()
     .text()
     .trim();
@@ -42,7 +42,7 @@ export function extractSignals($: cheerio.CheerioAPI) {
 }
 
 export function upsert(
-  $: cheerio.CheerioAPI,
+  $: CheerioAPI,
   sel: string,
   tag: () => string,
   force: boolean
@@ -56,7 +56,7 @@ export function upsert(
 }
 
 export function applyMetadata(
-  $: cheerio.CheerioAPI,
+  $: CheerioAPI,
   meta: any,
   opt: InjectOptions,
   urlAbs: string
@@ -167,4 +167,3 @@ function escapeHtml(s: string) {
     .replace(/\"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
-
