@@ -1,5 +1,5 @@
 {
-    "name": "seoai",
+    "name": "@harryneo/seoai",
     "version": "0.1.1",
     "description": "AI-driven metadata injector for static sites (HTML)",
     "type": "module",
@@ -11,6 +11,9 @@
     "files": [
         "dist"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
         "build": "tsc -p .",
         "dev": "tsx src/cli.ts",
