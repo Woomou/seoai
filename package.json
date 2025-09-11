@@ -1,9 +1,10 @@
 {
-    "name": "seo-ai",
+    "name": "seoai",
     "version": "0.1.1",
     "description": "AI-driven metadata injector for static sites (HTML)",
     "type": "module",
     "bin": {
+        "seoai": "./dist/cli.js",
         "seo-ai": "./dist/cli.js"
     },
     "exports": "./dist/index.js",
