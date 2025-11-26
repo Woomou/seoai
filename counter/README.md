@@ -20,7 +20,6 @@ Setup
 - Deploy: `npx wrangler deploy`
 
 Integrations
-- The demo server (demo/server.ts) will:
+- The Cloudflare Pages Functions demo will:
   - Check `/usage/status` to verify quota before AI calls (if `COUNTER_URL` set).
   - After AI calls, POST `/usage/add` with actual `total_tokens`.
-

@@ -4,6 +4,5 @@
     "outDir": ".",
     "rootDir": "."
   },
-  "include": ["server.ts", "public/**/*"]
+  "include": ["functions/**/*.ts", "public/**/*"]
 }
-

@@ -3,6 +3,21 @@ import { extractSignalsFromHtml, applyMetadataHead, toAbs, pickBase } from './_s
 
 export const onRequestPost: PagesFunction = async (ctx) => {
   const { request, env } = ctx;
+  // Local per-IP quota (free daily usage)
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const limit = Number(env.DEMO_DAILY_LIMIT || 20);
+  // @ts-ignore
+  self.__COUNTERS__ = self.__COUNTERS__ || new Map();
+  // @ts-ignore
+  self.__DAY__ = self.__DAY__ || new Date().toISOString().slice(0, 10);
+  // @ts-ignore
+  if (self.__DAY__ !== new Date().toISOString().slice(0, 10)) { self.__COUNTERS__.clear(); self.__DAY__ = new Date().toISOString().slice(0, 10); }
+  // @ts-ignore
+  const usedIP = self.__COUNTERS__.get(ip) || 0;
+  if (usedIP >= limit) return json({ error: '超出今日免费次数' }, 429);
+  // Count this call
+  // @ts-ignore
+  self.__COUNTERS__.set(ip, usedIP + 1);
   let body: any = {};
   try { body = await request.json(); } catch { return json({ error: 'invalid json' }, 400); }
   const rawHtml = String(body.html || '');
@@ -95,4 +110,3 @@ function splitTags(s: string) {
   while ((m = re.exec(s))) out.push(m[0].trim());
   return out;
 }
-
