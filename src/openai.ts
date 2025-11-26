@@ -12,6 +12,14 @@ export async function aiGenerate(
   metaInput: { system: string; user: string },
   opt: AiOptions
 ) {
+  const out = await aiGenerateWithUsage(metaInput, opt);
+  return out.meta;
+}
+
+export async function aiGenerateWithUsage(
+  metaInput: { system: string; user: string },
+  opt: AiOptions
+) {
   const client = new OpenAI({
     apiKey: opt.apiKey || process.env.OPENAI_API_KEY,
     baseURL: opt.baseURL || process.env.OPENAI_BASE_URL,
@@ -38,5 +46,8 @@ export async function aiGenerate(
   const parsed = MetaSchema.safeParse(data);
   if (!parsed.success)
     throw new Error('AI output schema invalid: ' + parsed.error.message);
-  return parsed.data;
+  return { meta: parsed.data, usage: (resp as any).usage } as {
+    meta: typeof parsed.data;
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  };
 }
