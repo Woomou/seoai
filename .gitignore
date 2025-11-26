@@ -1,1 +1,4 @@
 node_modules
+wrangler.toml
+package.json
+package-lock.json
