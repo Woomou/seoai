@@ -15,6 +15,7 @@
       .tag { background: #eef; margin: 4px 0; padding: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
       .error { color: #b00020; }
     </style>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   </head>
   <body>
     <header>
@@ -80,7 +81,6 @@
               <div>
                 <h4>注入后 &lt;head&gt;</h4>
                 <pre>${escapeHtml(data.headAfter || '')}</pre>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
               </div>
             </div>
           `;
