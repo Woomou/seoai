@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { extractSignalsFromHtml, applyMetadataHead, toAbs } from './_shared';
+import { extractSignalsFromHtml, applyMetadataHead, toAbs, pickBase } from './_shared';
 
 export const onRequestGet: PagesFunction = async (ctx) => {
   const { request, env } = ctx;
@@ -34,16 +34,28 @@ export const onRequestGet: PagesFunction = async (ctx) => {
 
   // Fetch target page
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 12000);
-  const r = await fetch(target, { redirect: 'follow', signal: ctrl.signal });
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  const r = await fetch(target, {
+    redirect: 'follow',
+    signal: ctrl.signal,
+    headers: {
+      'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      'cache-control': 'no-cache',
+    },
+  });
   clearTimeout(t);
-  const ct = r.headers.get('content-type') || '';
-  if (!ct.includes('text/html')) return json({ error: '目标不是 HTML 页面' }, 400);
+  const ct = (r.headers.get('content-type') || '').toLowerCase();
+  if (!/html/.test(ct)) {
+    // Attempt anyway, some servers mislabel content-type
+  }
   const html = await r.text();
 
   // Extract signals
-  const base = new URL(target).origin;
+  const pageOrigin = new URL(target).origin;
   const parsed = extractSignalsFromHtml(html);
+  const base = pickBase(pageOrigin, parsed.baseTag);
   const firstImageAbs = toAbs(base, parsed.img);
 
   // Call OpenAI (if key present), else fallback heuristics
@@ -124,4 +136,3 @@ function splitTags(s: string) {
   while ((m = re.exec(s))) out.push(m[0].trim());
   return out;
 }
-

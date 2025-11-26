@@ -2,24 +2,39 @@ import { load } from 'cheerio';
 
 export function extractSignalsFromHtml(html: string) {
   const $ = load(html);
+  const og = (p: string) => $(`meta[property="og:${p}"]`).attr('content')?.trim();
+  const tw = (p: string) => $(`meta[name="twitter:${p}"]`).attr('content')?.trim();
+
   const getTitle = () =>
+    og('title') ||
     $('head>title').first().text().trim() ||
     $('h1').first().text().trim() ||
     $('h2').first().text().trim();
+
   const pickFirstImg = () =>
-    $('article img, main img, img')
+    og('image') ||
+    tw('image') ||
+    $('article img, main img, figure img, .content img, img')
       .filter((_: number, el: any) => !!$(el).attr('src'))
       .first()
       .attr('src') || '';
-  const bodyText = $('main, article, body').text().replace(/\s+/g, ' ').trim();
-  const para = $('main p, article p, p')
+
+  const canonical = $('link[rel="canonical"]').attr('href')?.trim() || og('url') || '';
+
+  // Prefer meaningful content containers
+  const containers = ['main', 'article', '[role=main]', '.post', '.entry-content', '.content', '.markdown-body', 'body'];
+  const bodyText = $(containers.join(', ')).text().replace(/\s+/g, ' ').trim();
+  const para = $(containers.map(c => `${c} p`).join(', '))
     .filter((_: number, el: any) => $(el).text().trim().length > 40)
     .first()
     .text()
     .trim();
-  const metaDesc = $('meta[name="description"]').attr('content')?.trim();
+
+  const metaDesc = $('meta[name="description"]').attr('content')?.trim() || og('description') || tw('description');
   const desc = clamp(metaDesc || para || bodyText.slice(0, 240), 160);
-  return { $, title: getTitle(), bodyText, desc, img: pickFirstImg() };
+
+  const baseTag = $('head base[href]').attr('href')?.trim();
+  return { $, title: getTitle(), bodyText, desc, img: pickFirstImg(), canonical, baseTag };
 }
 
 export function clamp(s: string, n: number) {
@@ -32,6 +47,16 @@ export function toAbs(base: string | undefined, maybe: string | undefined) {
   if (/^https?:\/\//i.test(maybe)) return maybe;
   if (!base) return maybe;
   return base.replace(/\/$/, '') + (maybe.startsWith('/') ? '' : '/') + maybe;
+}
+
+export function pickBase(origin: string, baseTag?: string) {
+  try {
+    if (baseTag) {
+      const u = new URL(baseTag, origin);
+      return u.origin;
+    }
+  } catch {}
+  return origin;
 }
 
 export function applyMetadataHead(html: string, meta: any, opt: { base?: string; siteName?: string; author?: string; defaultImage?: string; lang?: string; type?: 'Article' | 'BlogPosting'; maxDesc: number; force: boolean }, urlAbs: string) {
@@ -73,4 +98,3 @@ export function applyMetadataHead(html: string, meta: any, opt: { base?: string;
 function escapeHtml(s: string) {
   return String(s).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c]);
 }
-

@@ -51,17 +51,29 @@ app.get('/api/analyze', async (req, res) => {
     if (!rl.allowed) return res.status(429).json({ error: '超出今日免费次数', rate: { limit: LIMIT, remaining: 0, day: currentDay } });
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    const resp = await fetch(url, { redirect: 'follow', signal: controller.signal });
+    const timer = setTimeout(() => controller.abort(), 20000);
+    const resp = await fetch(url, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        'cache-control': 'no-cache',
+      },
+    });
     clearTimeout(timer);
-    const ct = resp.headers.get('content-type') || '';
-    if (!ct.includes('text/html')) return res.status(400).json({ error: '目标不是 HTML 页面', rate: { limit: LIMIT, remaining: rl.remaining, day: currentDay } });
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!/html/.test(ct)) {
+      // Try anyway
+    }
     const html = await resp.text();
 
     // Load and compute signals
     const $ = load(html);
     const signals = extractSignals($);
-    const base = new URL(url).origin;
+    const baseTag = $('head base[href]').attr('href')?.trim();
+    const base = baseTag ? new URL(baseTag, new URL(url).origin).origin : new URL(url).origin;
     const firstImageAbs = toAbs(base, signals.img);
 
     // Check AI global quota (optional)

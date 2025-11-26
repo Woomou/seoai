@@ -29,6 +29,21 @@
         <span id="aiQuota" class="muted" style="margin-left:8px;"></span>
       </form>
       <div id="out"></div>
+
+      <hr />
+      <section>
+        <h2>本地转换与分析（使用你的网络与计算资源）</h2>
+        <p class="muted">选择一个文件（Markdown、TXT、PDF、图片等），本地转换为 HTML 后可下载/预览，并提交给 AI 分析。</p>
+        <input id="file" type="file" />
+        <input id="base" type="url" placeholder="可选：参考 URL（用于绝对链接）" style="width:60%;max-width:480px;margin-left:8px;" />
+        <div style="margin-top:8px;">
+          <button id="previewBtn">生成与预览</button>
+          <button id="downloadBtn" disabled>下载 HTML</button>
+          <button id="analyzeLocalBtn" disabled>分析该 HTML</button>
+        </div>
+        <div id="localStatus" class="muted" style="margin-top:8px;"></div>
+        <iframe id="preview" style="width:100%;height:360px;border:1px solid #ddd;margin-top:8px;"></iframe>
+      </section>
     </main>
 
     <script>
@@ -65,6 +80,7 @@
               <div>
                 <h4>注入后 &lt;head&gt;</h4>
                 <pre>${escapeHtml(data.headAfter || '')}</pre>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
               </div>
             </div>
           `;
@@ -73,6 +89,114 @@
         }
         refreshQuota();
       });
+
+      // --- Local conversion ---
+      let lastHtml = '';
+      let lastName = '';
+      document.getElementById('previewBtn').addEventListener('click', async () => {
+        const f = document.getElementById('file').files?.[0];
+        const base = document.getElementById('base').value.trim();
+        const s = document.getElementById('localStatus');
+        if (!f) { s.textContent = '请先选择文件'; return; }
+        lastName = f.name.replace(/\.[^.]+$/, '') || 'converted';
+        try {
+          const { html } = await fileToHtml(f, base);
+          lastHtml = html;
+          const blob = new Blob([html], { type: 'text/html' });
+          const url = URL.createObjectURL(blob);
+          document.getElementById('preview').src = url;
+          document.getElementById('downloadBtn').disabled = false;
+          document.getElementById('analyzeLocalBtn').disabled = false;
+          s.textContent = '已生成 HTML 预览';
+        } catch (e) {
+          s.textContent = '转换失败：' + (e.message || e);
+        }
+      });
+
+      document.getElementById('downloadBtn').addEventListener('click', () => {
+        if (!lastHtml) return;
+        const link = document.createElement('a');
+        link.download = `${lastName}.html`;
+        link.href = URL.createObjectURL(new Blob([lastHtml], { type: 'text/html' }));
+        link.click();
+      });
+
+      document.getElementById('analyzeLocalBtn').addEventListener('click', async () => {
+        if (!lastHtml) return;
+        const s = document.getElementById('localStatus');
+        s.textContent = '分析中…';
+        try {
+          const base = document.getElementById('base').value.trim();
+          const res = await fetch('/api/analyze-html', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ html: lastHtml, url: base }) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || '请求失败');
+          s.textContent = '分析完成，查看上方“将注入的标签”和对比详情';
+          // Reuse top panel
+          const tags = (data.insertedTags || []).map(t => `<div class="tag">${escapeHtml(t)}</div>`).join('');
+          document.getElementById('out').innerHTML = `
+            <p><strong>可分析：</strong>是</p>
+            <p><strong>是否使用 AI：</strong>${data.aiUsed ? '是' : '否（回退启发式）'}</p>
+            ${(data.ai && (data.ai.limit != null)) ? `<p class="muted">AI 配额：${data.ai.remaining}/${data.ai.limit} （${data.ai.day || ''}）</p>` : ''}
+            <h3>将注入的标签</h3>
+            ${tags || '<div class="muted">（无变化或已存在）</div>'}
+            <div class="row">
+              <div>
+                <h4>注入前 &lt;head&gt;</h4>
+                <pre>${escapeHtml(data.headBefore || '')}</pre>
+              </div>
+              <div>
+                <h4>注入后 &lt;head&gt;</h4>
+                <pre>${escapeHtml(data.headAfter || '')}</pre>
+              </div>
+            </div>
+          `;
+        } catch (e) {
+          s.textContent = '分析失败：' + (e.message || e);
+        }
+      });
+
+      async function fileToHtml(file, baseUrl) {
+        const type = (file.type || '').toLowerCase();
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (type.startsWith('text/markdown') || ext === 'md' || ext === 'markdown') {
+          const text = await file.text();
+          const htmlBody = (window.marked ? window.marked.parse(text) : `<pre>${escapeHtml(text)}</pre>`);
+          return wrapHtml(htmlBody, baseUrl, { title: file.name });
+        }
+        if (type.startsWith('text/') || ['txt','log','csv'].includes(ext)) {
+          const text = await file.text();
+          return wrapHtml(`<pre>${escapeHtml(text)}</pre>`, baseUrl, { title: file.name });
+        }
+        if (type === 'application/pdf' || ext === 'pdf') {
+          const b64 = await toDataUrl(file, 'application/pdf');
+          const htmlBody = `<embed src="${b64}" type="application/pdf" style="width:100%;height:80vh"/>`;
+          return wrapHtml(htmlBody, baseUrl, { title: file.name });
+        }
+        if (type.startsWith('image/') || ['png','jpg','jpeg','gif','webp','svg'].includes(ext)) {
+          const mime = type || `image/${ext}`;
+          const b64 = await toDataUrl(file, mime);
+          const htmlBody = `<img src="${b64}" alt="${escapeHtml(file.name)}" style="max-width:100%"/>`;
+          return wrapHtml(htmlBody, baseUrl, { title: file.name });
+        }
+        // Fallback: generic download embed
+        const mime = type || 'application/octet-stream';
+        const b64 = await toDataUrl(file, mime);
+        const htmlBody = `<a href="${b64}" download="${escapeHtml(file.name)}">下载原文件</a>`;
+        return wrapHtml(htmlBody, baseUrl, { title: file.name });
+      }
+
+      async function toDataUrl(file, mime) {
+        const buf = await file.arrayBuffer();
+        const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+        return `data:${mime};base64,${b64}`;
+      }
+
+      function wrapHtml(body, baseUrl, { title }) {
+        const t = escapeHtml(title || 'Converted Document');
+        const baseTag = baseUrl ? `<base href="${escapeHtml(baseUrl)}">` : '';
+        const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>${baseTag}<title>${t}</title></head><body>${body}</body></html>`;
+        return { html };
+      }
 
       function escapeHtml(s) {
         return String(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));
