@@ -7,7 +7,7 @@ import { readHtml, extractSignals, applyMetadata } from './html.js';
 import { buildSystemPrompt, buildUserPrompt } from './prompt.js';
 import { aiGenerate } from './openai.js';
 import { MetaSchema } from './schema.js';
-import { clamp, fileUrl, toAbs } from './util.js';
+import { clamp, fileUrl, toAbs, detectLanguage } from './util.js';
 
 export type RunOptions = {
   inDir: string;
@@ -58,6 +58,15 @@ export async function processDirectory(opts: RunOptions) {
       }
 
       const signals = extractSignals($, cfg.verbose);
+      
+      // 如果没有指定语言，自动检测
+      let lang = cfg.lang;
+      if (!lang || lang === 'en') {
+        lang = detectLanguage(signals.bodyText || signals.desc || '');
+        if (cfg.verbose && lang !== 'en') {
+          console.log(pc.dim(`🌐 Auto-detected language: ${lang} for ${rel}`));
+        }
+      }
       const urlAbs = fileUrl(cfg.base, rel);
       const firstImageAbs = toAbs(cfg.base, signals.img || cfg.defaultImage);
       const bodySample = clamp(signals.bodyText, 1500);
@@ -65,13 +74,13 @@ export async function processDirectory(opts: RunOptions) {
       let aiOk = false;
       let out: any = {};
       try {
-        const system = buildSystemPrompt(cfg.maxDesc!);
+        const system = buildSystemPrompt(cfg.maxDesc!, cfg.lang);
         const user = buildUserPrompt({
           base: cfg.base,
           url: urlAbs,
           siteName: cfg.siteName,
           author: cfg.author,
-          lang: cfg.lang,
+          lang: lang,
           type: cfg.type,
           defaultImage: firstImageAbs,
           page: {
@@ -132,7 +141,7 @@ export async function processDirectory(opts: RunOptions) {
           siteName: cfg.siteName,
           author: cfg.author,
           defaultImage: cfg.defaultImage,
-          lang: cfg.lang,
+          lang: lang,
           type: cfg.type,
           maxDesc: cfg.maxDesc!,
           force: !!cfg.force,

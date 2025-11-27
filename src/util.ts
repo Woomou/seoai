@@ -24,3 +24,19 @@ export function isProbablyDraft(text: string) {
   const k = ['draft', 'wip', '私人', '私密', '内测', '草稿'];
   return k.some(x => text.toLowerCase().includes(x));
 }
+
+export function detectLanguage(text: string): string {
+  if (!text || text.length < 50) return 'en';
+  
+  // 简单的中文字符检测 - 检测常见中文字符
+  const chineseRegex = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g;
+  const chineseChars = text.match(chineseRegex);
+  const chineseRatio = chineseChars ? chineseChars.length / text.length : 0;
+  
+  // 如果中文字符占比超过15%，认为是中文内容
+  if (chineseRatio > 0.15) {
+    return 'zh-CN';
+  }
+  
+  return 'en';
+}
