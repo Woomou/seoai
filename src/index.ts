@@ -57,7 +57,7 @@ export async function processDirectory(opts: RunOptions) {
         return;
       }
 
-      const signals = extractSignals($);
+      const signals = extractSignals($, cfg.verbose);
       const urlAbs = fileUrl(cfg.base, rel);
       const firstImageAbs = toAbs(cfg.base, signals.img || cfg.defaultImage);
       const bodySample = clamp(signals.bodyText, 1500);

@@ -20,25 +20,114 @@ export function readHtml(full: string) {
   return { $, html };
 }
 
-export function extractSignals($: CheerioAPI) {
+export function extractSignals($: CheerioAPI, verbose = false) {
   const getTitle = () =>
     $('head>title').first().text().trim() ||
     $('h1').first().text().trim() ||
     $('h2').first().text().trim();
+  
   const pickFirstImg = () =>
     $('article img, main img, img')
       .filter((_: number, el: any) => !!$(el).attr('src'))
       .first()
       .attr('src') || '';
-  const bodyText = $('main, article, body').text().replace(/\s+/g, ' ').trim();
-  const para = $('main p, article p, p')
-    .filter((_: number, el: any) => $(el).text().trim().length > 40)
-    .first()
-    .text()
-    .trim();
+  
+  // 改进的内容提取 - 排除导航、侧边栏、footer等
+  const cleanSelectors = [
+    'main', 
+    'article', 
+    '[role="main"]',
+    '.content',
+    '.main-content',
+    '#content',
+    '#main'
+  ];
+  
+  const excludeSelectors = [
+    'nav', 
+    'header nav', 
+    'footer', 
+    'aside', 
+    '.sidebar', 
+    '.navigation',
+    '.menu',
+    '.ads',
+    '.advertisement',
+    'script',
+    'style',
+    'noscript'
+  ];
+  
+  let cleanContent = '';
+  for (const selector of cleanSelectors) {
+    const $content = $(selector).first();
+    if ($content.length) {
+      // 克隆并移除排除的元素
+      const $clone = $content.clone();
+      $clone.find(excludeSelectors.join(',')).remove();
+      cleanContent = $clone.text().replace(/\s+/g, ' ').trim();
+      if (cleanContent.length > 100) break;
+    }
+  }
+  
+  // 如果没有找到主要内容区域，使用body但排除元素
+  if (!cleanContent || cleanContent.length < 100) {
+    const $body = $('body').clone();
+    $body.find(excludeSelectors.join(',')).remove();
+    cleanContent = $body.text().replace(/\s+/g, ' ').trim();
+  }
+  
+  // 寻找有意义的段落 - 排除短段落和可能的导航文本
+  const findMeaningfulParagraph = () => {
+    const paragraphs = [
+      ...$('main p, article p, [role="main"] p, .content p, #content p').toArray(),
+      ...$('p').toArray()
+    ];
+    
+    for (const el of paragraphs) {
+      const text = $(el).text().trim();
+      // 排除可能的导航或无用文本
+      if (text.length > 50 && 
+          !text.match(/^(菜单|导航|登录|注册|搜索|首页|联系我们|关于我们|skip to|cookie|privacy)/i) &&
+          !text.includes('>>>') &&
+          text.split(' ').length > 8) {
+        return text;
+      }
+    }
+    return '';
+  };
+  
+  const para = findMeaningfulParagraph();
   const metaDesc = $('meta[name="description"]').attr('content')?.trim();
-  const desc = clamp(metaDesc || para || bodyText.slice(0, 240), 160);
-  return { title: getTitle(), bodyText, desc, img: pickFirstImg() };
+  
+  // 优先使用meta description，其次是有意义段落，最后是内容摘要
+  const desc = clamp(
+    metaDesc || 
+    para || 
+    cleanContent.slice(0, 240), 
+    160
+  );
+  
+  const title = getTitle();
+  const img = pickFirstImg();
+  
+  if (verbose) {
+    console.log('📋 Extracted signals:', {
+      title: title ? `"${title.substring(0, 50)}..."` : 'null',
+      desc: desc ? `"${desc.substring(0, 50)}..."` : 'null', 
+      img: img || 'null',
+      contentLength: cleanContent.length,
+      paraLength: para.length
+    });
+  }
+  
+  return { 
+    title, 
+    bodyText: cleanContent, 
+    desc, 
+    img,
+    para // 保留原始段落用于调试
+  };
 }
 
 export function upsert(
